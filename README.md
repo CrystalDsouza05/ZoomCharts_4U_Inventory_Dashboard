@@ -10,11 +10,9 @@ Page 1: Inventory Overview
 
 <img width="1280" height="720" alt="Slide1" src="https://github.com/user-attachments/assets/fec625b7-93bc-46fc-9572-ab5180e4bfb4" />
 
-
 Page 2: Reorder Priorities
 
 <img width="1280" height="720" alt="Slide2" src="https://github.com/user-attachments/assets/b78ba3ea-7c10-446d-87e6-fc22f1ed0aac" />
-
 
 Page 3: Supplier Performance
 
@@ -34,7 +32,9 @@ Page 3: Supplier Performance
 | Share of lost sales from the top 5 products | 36% |
 | Lanes to reorder on 31 December | 196, of which 13 are out of stock |
 | Suggested order | 14,218 units, €446K |
+| Out-of-stock lanes with an overdue purchase order | 7 of 13 |
 | Supplier OTIF vs 90% target | 81.6% |
+| Late receipts | 12.3%, averaging 5.2 days late |
 | Meridian Imports | 52% OTIF, yet 35% of the suggested order value |
 
 A *lane* is one product at one warehouse.
@@ -60,7 +60,7 @@ A *lane* is one product at one warehouse.
 | Visual | Type | What it shows | How to read it |
 |---|---|---|---|
 | KPI cards | Card | Lanes to reorder, stockouts, order units, order value, margin at risk | The size of today's ordering job |
-| Action list | Table | Each lane with priority, cover, stock, open orders, order quantity and value | Sorted by margin at risk, so work from the top. A slicer filters by priority |
+| Action list | Table | Each lane with priority, cover, stock, open orders, purchase order follow-up, extra units to order and value | Sorted by margin at risk, so work from the top. A slicer filters by priority |
 | Order value by supplier | Drill Down Combo Bar PRO | Where the order money goes | Meridian Imports and Pacific Link take the most |
 | Order value by category | Drill Down Donut PRO | Restock budget split | Electronics needs 54% |
 
@@ -69,13 +69,11 @@ A *lane* is one product at one warehouse.
 
 | Visual | Type | What it shows | How to read it |
 |---|---|---|---|
-| KPI cards | Card | OTIF, on time, in full, average lead and late days | Overall delivery health |
+| KPI cards | Card | OTIF, on time, in full, average lead days, delay on late receipts | Overall delivery health |
 | Lead time vs OTIF | Drill Down Scatter PRO | One bubble per supplier | Lower and further right is worse: slower and less reliable |
-| Supplier scorecard | Table | Rating and delivery measures | *Escalate* suppliers need a conversation first |
-| Monthly OTIF | Drill Down Combo PRO | Delivery performance over time | The 90% target was missed in all 12 months |
-| Stock and lost units | Drill Down Combo PRO | Closing stock against lost units | Losses can be high even when total stock is, so stock may be in the wrong place |
-
-This page is also a **drill-through** target: right-click a product or supplier elsewhere to see its detail.
+| Supplier scorecard | Table | Rating rules, delivery measures, late share and affected lanes | *Escalate* suppliers need a conversation first |
+| Monthly OTIF | Drill Down Combo PRO | Delivery performance over time with a 90% target line | The 90% target was missed in all 12 months |
+| Stock and unmet demand | Drill Down Combo PRO | Stock at period end against unmet demand | Click a month to drill into warehouses, then products |
 
 **Slicers on every page:** Country, Warehouse, Lifecycle, with a reset button.
 
@@ -90,9 +88,10 @@ Chart headlines are measures, so they change with the filters and state the poin
 | Monthly trend | `Lost sales peaked in Nov 2025 at €983K` |
 | Category donut | `Electronics drives 57% of lost sales` |
 | Warehouse bars | `Vistula Hub leads with 32% of all lost sales` |
-| Action list | `13 out of stock, 196 to reorder: act from the top` |
+| Action list | `196 to reorder, ranked by margin at risk` |
 | Scatter | `Meridian Imports is least reliable: 52% OTIF, 14-day lead time` |
 | Scorecard | `2 of 8 suppliers need escalation` |
+| Stock trend | `Nov 2025: 21.8K units unmet while 20.2K sat in stock` |
 
 ---
 
@@ -100,8 +99,13 @@ Chart headlines are measures, so they change with the filters and state the poin
 
 Star schema, with single-direction, many-to-one relationships.
 
-<img width="1593" height="1005" alt="Screenshot 2026-12-26 191733" src="https://github.com/user-attachments/assets/93e8fa3d-5e30-4cbd-a136-3b475d957ae4" />
-
+```mermaid
+erDiagram
+    DimDate ||--o{ FactInventoryDaily : DateKey
+    DimProduct ||--o{ FactInventoryDaily : ProductKey
+    DimWarehouse ||--o{ FactInventoryDaily : WarehouseKey
+    DimSupplier ||--o{ FactInventoryDaily : SupplierKey
+```
 
 Supporting tables: `_Measures` and a disconnected `Priority List` for the priority slicer.
 
@@ -173,6 +177,11 @@ SUMX (
 <details>
 <summary><b>📁 02 Trend</b> (2)</summary>
 
+| Measure | What it does |
+|---|---|
+| `Lost Sales PM EUR` | Lost sales in the previous month |
+| `Lost Sales MoM %` | Latest month in view vs the month before |
+
 ```dax
 Lost Sales PM EUR = CALCULATE ( [Lost Sales EUR], DATEADD ( DimDate[Date], -1, MONTH ) )
 
@@ -190,6 +199,15 @@ RETURN
 
 <details>
 <summary><b>📁 03 Stock Position</b> (6)</summary>
+
+| Measure | What it does |
+|---|---|
+| `Snapshot Date Key` | Last date in the selected period |
+| `Closing Units` | Stock on hand at that date |
+| `Open PO Units` | Units already on order |
+| `Stock Value EUR` | Stock on hand at cost |
+| `Daily Demand Rate` | 28-day demand rate |
+| `Days of Cover` | Days the stock will last |
 
 ```dax
 Snapshot Date Key = MAX ( DimDate[DateKey] )
@@ -232,7 +250,19 @@ Days of Cover = DIVIDE ( [Closing Units], [Daily Demand Rate] )
 </details>
 
 <details>
-<summary><b>📁 04 Reorder</b> (7)</summary>
+<summary><b>📁 04 Reorder</b> (9)</summary>
+
+| Measure | What it does |
+|---|---|
+| `Reorder Point Units` | Stock level that triggers an order |
+| `Suggested Order Units` | Quantity to order, respecting pack size and minimum |
+| `Suggested Order Value EUR` | Order quantity at cost |
+| `Lanes to Reorder` | Lanes at or below reorder point |
+| `Stockout Lanes` | Lanes with no stock |
+| `Margin at Risk EUR` | Margin exposed during lead time |
+| `Priority` | Out of stock, At risk or Reorder |
+| `PO Due Date` | Due date of the open order |
+| `PO Follow Up` | Chase overdue orders or show the due date |
 
 ```dax
 Reorder Point Units =
@@ -340,12 +370,35 @@ IF (
         "Reorder"
     )
 )
+
+PO Due Date =
+VAR d = [Snapshot Date Key]
+RETURN
+    CALCULATE (
+        MIN ( FactInventoryDaily[OpenPODueDate] ),
+        FactInventoryDaily[DateKey] = d,
+        FactInventoryDaily[OpenPOUnits] > 0
+    )
+
+PO Follow Up =
+VAR Due = [PO Due Date]
+VAR AsOf = MAX ( DimDate[Date] )
+RETURN
+    IF (
+        NOT ISBLANK ( [Lanes to Reorder] ),
+        SWITCH (
+            TRUE (),
+            ISBLANK ( Due ), "No open order",
+            Due < AsOf, "Chase: " & INT ( AsOf - Due ) & "d late",
+            "Due " & FORMAT ( Due, "d mmm" )
+        )
+    )
 ```
 
 </details>
 
 <details>
-<summary><b>📁 05 Supplier</b> (7)</summary>
+<summary><b>📁 05 Supplier</b> (9)</summary>
 
 | Measure | What it does |
 |---|---|
@@ -356,6 +409,8 @@ IF (
 | `Avg Lead Days` | Average actual lead time |
 | `Avg Late Days` | Average delay |
 | `Supplier Rating` | Reliable, Watch or Escalate |
+| `Late Receipts %` | Share of receipts that arrived late |
+| `Days Late When Late` | Average delay of late receipts only |
 
 ```dax
 Receipt Lines = SUM ( FactInventoryDaily[ReceiptLines] )
@@ -378,12 +433,38 @@ SWITCH (
     [OTIF %] >= [OTIF Target] - 0.1, "Watch",
     "Escalate"
 )
+
+Late Receipts % =
+DIVIDE ( [Receipt Lines] - SUM ( FactInventoryDaily[OnTimeReceiptLines] ), [Receipt Lines] )
+
+Days Late When Late =
+DIVIDE ( SUM ( FactInventoryDaily[LateDays] ), [Receipt Lines] - SUM ( FactInventoryDaily[OnTimeReceiptLines] ) )
 ```
 
 </details>
 
 <details>
-<summary><b>📁 06 Titles</b> (14)</summary>
+<summary><b>📁 06 Titles</b> (17)</summary>
+
+| Measure | What it does |
+|---|---|
+| `Title Period` | Date range in view |
+| `Title Scope` | Warehouse and category in view |
+| `Page Subtitle` | Line under each page title |
+| `T Lost Trend` | Peak month headline |
+| `T Lost Category` | Top category headline |
+| `T Lost Warehouse` | Top warehouse headline |
+| `T Top Products` | Top 5 share headline |
+| `T Order List` | Action list headline |
+| `T Order Supplier` | Top supplier by order value |
+| `T Order Category` | Top category by order value |
+| `T Supplier Scatter` | Least reliable supplier |
+| `T Supplier Delivery` | Suppliers needing escalation |
+| `T OTIF Trend` | Months below target |
+| `T Stock Trend` | Peak month for lost units |
+| `Reorder Subtitle` | Dated subtitle for the Reorder page |
+| `Stock Trend Subtitle` | Drill instruction |
+| `Rating Rules` | Explains supplier ratings |
 
 ```dax
 Title Period =
@@ -437,8 +518,7 @@ RETURN
     "Just 5 products cause " & FORMAT ( DIVIDE ( Top5, Total ), "0%" ) & " of lost sales"
 
 T Order List =
-FORMAT ( [Stockout Lanes] + 0, "#,0" ) & " out of stock, "
-    & FORMAT ( [Lanes to Reorder] + 0, "#,0" ) & " to reorder: act from the top"
+FORMAT ( [Lanes to Reorder] + 0, "#,0" ) & " to reorder, ranked by margin at risk"
 
 T Order Supplier =
 VAR T =
@@ -490,29 +570,47 @@ T Stock Trend =
 VAR T =
     FILTER ( ADDCOLUMNS ( VALUES ( DimDate[Month Year] ), "@v", [Lost Units] ), NOT ISBLANK ( [@v] ) )
 VAR Best = TOPN ( 1, T, [@v], DESC )
-VAR TopName = MAXX ( Best, DimDate[Month Year] )
-VAR TopValue = MAXX ( Best, [@v] )
-VAR Stock = CALCULATE ( [Closing Units], DimDate[Month Year] = TopName )
+VAR PeakMonth = MAXX ( Best, DimDate[Month Year] )
+VAR Unmet = MAXX ( Best, [@v] )
+VAR Stock = CALCULATE ( [Closing Units], DimDate[Month Year] = PeakMonth )
 RETURN
-    SELECTEDVALUE ( DimProduct[Product], "Lost units" ) & " peaked in " & TopName
-        & " with " & FORMAT ( Stock, "#,0" ) & " units left"
+    PeakMonth & ": " & FORMAT ( Unmet / 1000, "0.0" ) & "K units unmet while "
+        & FORMAT ( Stock / 1000, "0.0" ) & "K sat in stock"
+
+Reorder Subtitle = "Stock as of " & FORMAT ( MAX ( DimDate[Date] ), "d mmm yyyy" ) & "  |  " & [Title Scope]
+
+Stock Trend Subtitle = "Click a month to drill into warehouses, then products"
+
+Rating Rules = "OTIF: Reliable ≥ 90%  •  Watch 80% to under 90%  •  Escalate < 80%"
 ```
 
 </details>
 
 <details>
-<summary><b>📁 06 Titles / KPI subtitles</b> (5)</summary>
+<summary><b>📁 06 Titles / KPI subtitles</b> (6)</summary>
+
+| Measure | What it does |
+|---|---|
+| `Sub Lost Sales` | Monthly change and units lost |
+| `Sub Fill Rate` | Gap to fill rate target |
+| `Sub Stock Value` | Days of cover |
+| `Sub Reorder` | Lanes out of stock |
+| `Sub OTIF` | Gap to OTIF target |
+| `Sub Late Days` | Share of late receipts |
 
 ```dax
 Sub Lost Sales =
+VAR LastDay = MAX ( DimDate[Date] )
+VAR MonthSales =
+    CALCULATE ( [Lost Sales EUR], DATESBETWEEN ( DimDate[Date], EOMONTH ( LastDay, -1 ) + 1, EOMONTH ( LastDay, 0 ) ) )
 VAR Change = [Lost Sales MoM %]
-VAR Units = FORMAT ( [Lost Units] / 1000, "0" ) & "K units lost"
 RETURN
-    IF (
-        ISBLANK ( Change ),
-        Units,
-        IF ( Change > 0, "▲ ", "▼ " ) & FORMAT ( ABS ( Change ), "0%" ) & " vs last month  •  " & Units
-    )
+    FORMAT ( LastDay, "mmmm" ) & " lost: €" & FORMAT ( MonthSales / 1000, "0" ) & "K"
+        & IF (
+            NOT ISBLANK ( Change ),
+            "  •  " & IF ( Change > 0, "▲ ", "▼ " ) & FORMAT ( ABS ( Change ), "0%" )
+                & " vs " & FORMAT ( EOMONTH ( LastDay, -1 ), "mmmm" )
+        )
 
 Sub Fill Rate =
 VAR Gap = ( [Fill Rate %] - [Fill Rate Target] ) * 100
@@ -523,9 +621,11 @@ RETURN
             & FORMAT ( [Fill Rate Target], "0%" ) & " target"
     )
 
-Sub Stock Value = "⏱ " & FORMAT ( [Days of Cover], "0.0" ) & " days of cover"
+Sub Stock Value =
+"⏱ " & FORMAT ( [Days of Cover], "0.0" ) & " days cover  •  as of " & FORMAT ( MAX ( DimDate[Date] ), "d mmm yyyy" )
 
-Sub Reorder = "⚠ " & FORMAT ( [Stockout Lanes] + 0, "#,0" ) & " already out of stock"
+Sub Reorder =
+"⚠ " & FORMAT ( [Stockout Lanes] + 0, "#,0" ) & " out of stock  •  as of " & FORMAT ( MAX ( DimDate[Date] ), "d mmm yyyy" )
 
 Sub OTIF =
 VAR Gap = ( [OTIF %] - [OTIF Target] ) * 100
@@ -535,12 +635,28 @@ RETURN
         IF ( Gap >= 0, "▲ ", "▼ " ) & FORMAT ( ABS ( Gap ), "0.0" ) & " pts vs "
             & FORMAT ( [OTIF Target], "0%" ) & " target"
     )
+
+Sub Late Days = FORMAT ( [Late Receipts %], "0.0%" ) & " of receipts arrived late"
 ```
 
 </details>
 
 <details>
-<summary><b>📁 07 Targets & Colours</b> (10)</summary>
+<summary><b>📁 07 Targets & Colours</b> (11)</summary>
+
+| Measure | What it does |
+|---|---|
+| `Fill Rate Target` | 95% target |
+| `OTIF Target` | 90% target |
+| `CF Fill Rate` | Conditional formatting colour |
+| `CF OTIF` | Conditional formatting colour |
+| `CF On Time` | Conditional formatting colour |
+| `CF In Full` | Conditional formatting colour |
+| `CF Days of Cover` | Conditional formatting colour |
+| `CF MoM` | Conditional formatting colour |
+| `CF Priority` | Conditional formatting colour |
+| `CF Rating` | Conditional formatting colour |
+| `CF PO` | Flags overdue orders |
 
 ```dax
 Fill Rate Target = 0.95
@@ -609,6 +725,8 @@ SWITCH (
     "Watch", "#C4B5FD",
     "Escalate", "#F9A8D4"
 )
+
+CF PO = IF ( LEFT ( [PO Follow Up], 5 ) = "Chase", "#F9A8D4", "#E0E7FF" )
 ```
 
 </details>
@@ -637,9 +755,7 @@ IF (
 - **Dark glass theme** with a custom canvas background on a 1920 x 1080 layout
 - **Colour logic:** cyan is good, lavender means watch, pink means act
 - **TMDL view** to create relationships and organise measures into folders
-- **Page navigator**, reset buttons, KPI icons and drill-through
-
----
+- **Page navigator**, reset buttons and KPI icons
 
 ## Acknowledgements
 Thank you to **ZoomCharts** for the challenge.
