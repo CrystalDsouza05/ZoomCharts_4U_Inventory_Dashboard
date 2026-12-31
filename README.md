@@ -8,15 +8,15 @@ A three-page Power BI report built for the **ZoomCharts Inventory Optimization C
 
 Page 1: Inventory Overview
 
-<img width="1280" height="720" alt="Slide1" src="https://github.com/user-attachments/assets/fec625b7-93bc-46fc-9572-ab5180e4bfb4" />
+<img width="1280" height="720" alt="Slide1" src="https://github.com/user-attachments/assets/3400d755-1bb4-458d-ad18-2f841da58561" />
 
 Page 2: Reorder Priorities
 
-<img width="1280" height="720" alt="Slide2" src="https://github.com/user-attachments/assets/b78ba3ea-7c10-446d-87e6-fc22f1ed0aac" />
+<img width="1280" height="720" alt="Slide2" src="https://github.com/user-attachments/assets/10669ed8-b6b5-450e-86ef-e18b780b4cc4" />
 
 Page 3: Supplier Performance
 
-<img width="1280" height="720" alt="Slide3" src="https://github.com/user-attachments/assets/f45bee44-d98a-4eb0-a3ac-1db80a1a7e81" />
+<img width="1280" height="720" alt="Slide3" src="https://github.com/user-attachments/assets/363cc0d5-d11a-4b86-8477-412bf7dfa486" />
 
 ---
 
