@@ -2,7 +2,7 @@
 
 A three-page Power BI report built for the **ZoomCharts Inventory Optimization Challenge (December 2026)**. It follows one question: *we are losing sales to empty shelves, so what should we order, from whom and how urgently?*
 
-> **Live report:** [Interactive Link](https://app.powerbi.com/view?r=eyJrIjoiN2QzZWRmMWMtYjYzNC00MmRmLWIxZWQtNjkzY2I0YzVhMTU0IiwidCI6IjQ2NTRiNmYxLTBlNDctNDU3OS1hOGExLTAyZmU5ZDk0M2M3YiIsImMiOjl9)
+> **Live report:** [Interactive Link](https://app.powerbi.com/view?r=eyJrIjoiOGMwYmMxYTQtMjc1Ny00MWNkLTllOGUtN2NjZDY5MGI0NWVjIiwidCI6IjQ2NTRiNmYxLTBlNDctNDU3OS1hOGExLTAyZmU5ZDk0M2M3YiIsImMiOjl9)
 
 > **Author:** Crystal | [LinkedIn](https://www.linkedin.com/in/crystal-andrea-dsouza-641196286)
 
